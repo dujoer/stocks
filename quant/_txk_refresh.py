@@ -41,23 +41,28 @@ def _universe(c):
 
 
 def fetch_fresh(code, n=250, retries=3):
-    url = "%s?param=%s,day,,,%d,qfq" % (TX_KLINE, code, n)
+    hosts = [TX_KLINE, getattr(T, "TX_KLINE_FALLBACK", None)]
     for i in range(retries):
-        try:
-            req = urllib.request.Request(url, headers={
-                "User-Agent": UA, "Referer": "https://gu.qq.com/",
-                "Connection": "close"})
-            with urllib.request.urlopen(req, timeout=20) as r:
-                j = json.loads(r.read().decode("utf-8"))
-            d = ((j.get("data") or {}).get(code) or {})
-            ks = d.get("qfqday") or d.get("day") or []
-            if ks:
-                return [{"date": it[0], "open": float(it[1]),
-                         "last": float(it[2]), "high": float(it[3]),
-                         "low": float(it[4]), "volume": float(it[5])} for it in ks]
-            return None
-        except Exception:
-            time.sleep(0.5 * (i + 1))
+        for host in hosts:
+            if not host:
+                continue
+            url = "%s?param=%s,day,,,%d,qfq" % (host, code, n)
+            try:
+                req = urllib.request.Request(url, headers={
+                    "User-Agent": UA, "Referer": "https://gu.qq.com/",
+                    "Connection": "close"})
+                with urllib.request.urlopen(req, timeout=20) as r:
+                    j = json.loads(r.read().decode("utf-8"))
+                d = ((j.get("data") or {}).get(code) or {})
+                ks = d.get("qfqday") or d.get("day") or []
+                if ks:
+                    return [{"date": it[0], "open": float(it[1]),
+                             "last": float(it[2]), "high": float(it[3]),
+                             "low": float(it[4]), "volume": float(it[5])} for it in ks]
+                return None
+            except Exception:
+                continue
+        time.sleep(0.5 * (i + 1))
     return None
 
 

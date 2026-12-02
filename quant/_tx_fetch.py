@@ -23,7 +23,11 @@ import os, json, time, urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CACHE = os.path.join(ROOT, "quant", "_txk_cache.json")
-TX_KLINE = "https://proxy.finance.qq.com/ifzqgtimg/appstock/app/fqkline/get"
+# ★ 2026-12-02 修：代理 proxy.finance.qq.com 对 urllib 请求返回 HTTP 501（curl 正常），
+#   导致短/长K 全批静默失败（当日 11% 陈旧→门禁⑥ FAIL）。直连 web.ifzq.gtimg.cn 稳定，
+#   代理仅保留为回退。与 _gen_market_overview_offline.fetch_index_bars 同口径。
+TX_KLINE = "https://web.ifzq.gtimg.cn/appstock/app/fqkline/get"
+TX_KLINE_FALLBACK = "https://proxy.finance.qq.com/ifzqgtimg/appstock/app/fqkline/get"
 TX_QT = "https://qt.gtimg.cn/q="
 UA = ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
       "(KHTML, like Gecko) Chrome/120.0 Safari/537.36")
@@ -161,26 +165,29 @@ def fetch_kline(code, n=250, retries=3, asof=None):
     if code in c and len(c[code]) >= need:
         if not a or _norm_date(c[code][-1].get("date")) >= a:
             return c[code]
-    url = "%s?param=%s,day,,,%d,qfq" % (TX_KLINE, code, n)
+    hosts = [TX_KLINE, TX_KLINE_FALLBACK]
     for i in range(retries):
-        try:
-            req = urllib.request.Request(url, headers={
-                "User-Agent": UA, "Referer": "https://gu.qq.com/",
-                "Connection": "close"})
-            with urllib.request.urlopen(req, timeout=20) as r:
-                j = json.loads(r.read().decode("utf-8"))
-            d = ((j.get("data") or {}).get(code) or {})
-            ks = d.get("qfqday") or d.get("day") or []
-            out = []
-            for it in ks:
-                out.append({"date": it[0], "open": float(it[1]),
-                            "last": float(it[2]), "high": float(it[3]),
-                            "low": float(it[4]), "volume": float(it[5])})
-            if out:
-                c[code] = out
-                return out
-        except Exception:
-            time.sleep(0.5 * (i + 1))
+        for host in hosts:
+            url = "%s?param=%s,day,,,%d,qfq" % (host, code, n)
+            try:
+                req = urllib.request.Request(url, headers={
+                    "User-Agent": UA, "Referer": "https://gu.qq.com/",
+                    "Connection": "close"})
+                with urllib.request.urlopen(req, timeout=20) as r:
+                    j = json.loads(r.read().decode("utf-8"))
+                d = ((j.get("data") or {}).get(code) or {})
+                ks = d.get("qfqday") or d.get("day") or []
+                out = []
+                for it in ks:
+                    out.append({"date": it[0], "open": float(it[1]),
+                                "last": float(it[2]), "high": float(it[3]),
+                                "low": float(it[4]), "volume": float(it[5])})
+                if out:
+                    c[code] = out
+                    return out
+            except Exception:
+                continue
+        time.sleep(0.5 * (i + 1))
     # 拉取失败：若缓存里有（陈旧）数据，仍返回 —— 但调用方可用 stale_codes() 识别
     return c.get(code, [])
 

@@ -951,9 +951,12 @@ def render(date, ZH, EN, BIAS, c, p, k, sec_up, sec_dn, lad):
             r.get("name"), r.get("pctText"), r.get("mainText"), r.get("behavior"), r.get("leader") or "—")
 
     def idx_cell(cl, pc):
-        cls = "up" if (pc or 0) >= 0 else "down"
-        pct = ("+%.2f%%" % pc) if (pc or 0) >= 0 else ("\u2212%.2f%%" % abs(pc))
-        return '<span class="val %s">%.2f\u3000%s</span>' % (cls, cl or 0, pct)
+        # ★ 2026-12-02：指数源全断时不得编造 0，显示「暂缺」，避免 abs(None) 崩溃。
+        if not isinstance(pc, (int, float)) or not isinstance(cl, (int, float)):
+            return '<span class="val">暂缺（未编造）</span>'
+        cls = "up" if pc >= 0 else "down"
+        pct = ("+%.2f%%" % pc) if pc >= 0 else ("\u2212%.2f%%" % abs(pc))
+        return '<span class="val %s">%.2f\u3000%s</span>' % (cls, cl, pct)
 
     if lad and lad.get("stocks"):
         top = lad["stocks"][0]

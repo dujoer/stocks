@@ -136,6 +136,20 @@ def fetch_index_bars(code, n=250):
                          "volume": float(it[5])} for it in ks]
         except Exception:
             continue
+    # ★ 2026-12-02：腾讯两主机均被 WAF 501 拦截 → 新浪指数日K回退（已验证末根=交易日）
+    try:
+        url = ("https://money.finance.sina.com.cn/quotes_service/api/json_v2.php/"
+               "CN_MarketData.getKLineData?symbol=%s&scale=240&ma=no&datalen=%d" % (code, n))
+        req = urllib.request.Request(url, headers={"User-Agent": UA,
+                                                   "Referer": "https://finance.sina.com.cn/"})
+        with urllib.request.urlopen(req, timeout=20) as r:
+            rows = json.loads(r.read().decode("utf-8"))
+        if rows:
+            return [{"date": x["day"], "open": float(x["open"]), "last": float(x["close"]),
+                     "high": float(x["high"]), "low": float(x["low"]),
+                     "volume": float(x.get("volume") or 0)} for x in rows]
+    except Exception:
+        pass
     # 最后回退到统一层（含缓存）
     ks = T.fetch_kline(code, n=n) or []
     return [{"date": it["date"], "open": float(it["open"]), "last": float(it["last"]),
